@@ -1,0 +1,20 @@
+# Normalise line endings to LF in the repository AND the working tree.
+# Windows tools handle LF fine. Linux does NOT handle CRLF in shell scripts,
+# Dockerfiles, or Nginx configs ("/bin/sh^M: bad interpreter").
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.ttf binary
+*.woff binary
+*.woff2 binary

@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "Prisma.prisma",
+    "bradlc.vscode-tailwindcss",
+    "EditorConfig.EditorConfig",
+    "expo.vscode-expo-tools",
+    "ms-vscode-remote.remote-wsl",
+    "ms-vscode-remote.remote-ssh"
+  ]
+}

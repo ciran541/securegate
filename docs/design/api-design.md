@@ -1,0 +1,220 @@
+# API Design: Conventions and Endpoint Catalogue
+
+> **Status:** Phase 1 design. In Phase 2 the live OpenAPI document (generated from the Zod
+> schemas) becomes the authoritative reference. It is served at `/api/docs`.
+
+## 1. Conventions
+
+### Base path & versioning
+All endpoints live under **`/api/v1`**. A breaking change would introduce `/api/v2` alongside
+it, so existing mobile app installs (which can't be force-updated instantly) keep working.
+
+### Resource naming
+Plural nouns (`/visits`, `/visitors`) and kebab-case (`/visitor-restrictions`). Nesting goes
+at most one level deep, and only where the child can't exist without the parent
+(`/properties/:id/units`).
+
+**State transitions are sub-resource actions** (`POST /visits/:id/check-in`), not a
+`PATCH {status}`. Each transition has its own rules, its own permissions and its own audit
+record. A generic status PATCH would push all of that into one ambiguous endpoint and make it
+easy to skip a rule.
+
+### Success responses
+```json
+{ "data": { "id": "…", "status": "CHECKED_IN" } }
+{ "data": [ … ], "meta": { "page": 1, "pageSize": 20, "total": 134, "totalPages": 7 } }
+```
+Wrapping in `data` leaves room for `meta` without breaking clients.
+
+### Error responses (every error, every endpoint)
+```json
+{
+  "error": {
+    "code": "VISIT_ALREADY_CHECKED_IN",
+    "message": "This visit is already checked in.",
+    "details": null,
+    "requestId": "c0a8017e-…"
+  }
+}
+```
+Validation errors put field-level problems in `details`:
+`[{ "path": "expectedArrivalAt", "message": "Invalid datetime" }]`. Clients branch on `code`,
+never on `message`. Codes are exported from `packages/shared`.
+
+### Status codes
+
+| Code | When |
+|---|---|
+| 200 | Successful read, or an action that returns the updated resource |
+| 201 | Resource created (with the body containing it) |
+| 204 | Success with no body (logout) |
+| 400 | `VALIDATION_ERROR`: malformed or invalid input |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `REFRESH_TOKEN_REUSED` |
+| 403 | `FORBIDDEN`: authenticated, but the role may not use this endpoint at all |
+| 404 | `NOT_FOUND`: also returned for resources outside the caller's property or ownership scope |
+| 409 | State conflicts: `VISIT_ALREADY_CHECKED_IN`, `VISIT_NOT_CHECKED_IN`, `GATE_ALREADY_OPEN`, `GATE_BUSY`, `GATE_IN_ERROR`, `EMAIL_TAKEN`, `DUPLICATE_ACTIVE_VISIT` |
+| 422 | Business rule refused a well-formed request: `PASS_EXPIRED`, `PASS_REVOKED`, `PASS_NOT_YET_VALID`, `VISITOR_BLOCKED`, `GATE_NOT_PRESENT` |
+| 429 | `RATE_LIMITED` (with a `Retry-After` header) |
+| 500 | `INTERNAL_ERROR`: generic message. Details appear only in the logs, found by `requestId`. |
+| 503 | `/health/ready` when the DB is unreachable |
+
+**Why does `POST /passes/verify` return 200 even when the verdict is "denied"?** Verification
+is a *question* ("may this pass enter?"), and "no, it's expired" is a correct answer, not a
+failed request. The guard app renders the verdict. **`POST /visits/:id/check-in`**, by
+contrast, is a *command*. If the pass has expired, the command cannot be carried out, so it
+returns 422 `PASS_EXPIRED`.
+
+### Pagination, filtering, sorting
+`?page=1&pageSize=20` (max 100) `&sort=createdAt:desc` `&search=…` `&status=CHECKED_IN` `&propertyId=…` `&from=ISO&to=ISO`.
+Allowed `sort` fields are whitelisted per endpoint, so a caller can never sort by an arbitrary
+column.
+
+### Dates
+ISO-8601 with an offset in both requests and responses (`2026-12-02T09:30:00Z`). "Today"
+filters are calculated server-side in the property's time zone.
+
+### Headers
+- Request: `Authorization: Bearer <jwt>`, `Content-Type: application/json`, optional
+  `X-Request-Id`.
+- Response: `X-Request-Id`, `RateLimit-*` (draft-7 standard headers), and helmet's security
+  headers.
+
+## 2. Endpoint catalogue
+
+Legend: **A** = ADMIN, **G** = GUARD (scoped to assigned properties), **R** = RESIDENT
+(scoped to own unit and hosted visits), **—** = public.
+
+### Health
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/health/live` | — | Process is up (no DB). Used by restart decisions. |
+| GET | `/health/ready` | — | DB reachable (`SELECT 1`). Used by deploy checks and Compose health checks. |
+
+### Auth
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| POST | `/auth/login` | — | `{ email, password, client: "web"\|"mobile" }` → access token. The refresh token goes in a cookie (web) or the body (mobile). Rate-limited. |
+| POST | `/auth/refresh` | — | Rotate the refresh token (cookie or body). Origin-checked for cookies. Rate-limited. |
+| POST | `/auth/logout` | A G R | Revoke the current session family. 204. |
+| POST | `/auth/logout-all` | A G R | Revoke all of the user's sessions. 204. |
+| GET | `/auth/me` | A G R | Current user, role, unit and assigned properties. |
+| POST | `/auth/change-password` | A G R | Requires the current password. Revokes the other sessions. |
+
+### Users
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/users` | A | List with `role`, `isActive`, `search` and `propertyId` filters |
+| POST | `/users` | A | Create a user (admin sets the initial password) |
+| GET | `/users/:id` | A | |
+| PATCH | `/users/:id` | A | Name, phone, role, unit, `isActive`. Deactivating revokes the user's sessions. |
+| PUT | `/users/:id/property-assignments` | A | Replace a guard's assigned properties `{ propertyIds: [] }` |
+
+### Properties, units, checkpoints
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/properties` | A G R | A: all. G: assigned. R: own property. |
+| POST | `/properties` | A | |
+| GET / PATCH | `/properties/:id` | A (G/R read, scoped) | |
+| GET | `/properties/:id/units` | A G R | R sees only its own unit's property |
+| POST | `/properties/:id/units` | A | |
+| PATCH | `/units/:id` | A | |
+| GET | `/properties/:id/checkpoints` | A G | |
+| POST | `/properties/:id/checkpoints` | A | |
+| GET / PATCH | `/checkpoints/:id` | A (G read) | |
+
+### Visitors (people)
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/visitors` | A G | Search by name, phone or plate. G sees visitors with visits at assigned properties. |
+| POST | `/visitors` | A G R | Create a person record. R uses it while pre-registering. |
+| GET / PATCH | `/visitors/:id` | A G | |
+| GET | `/visitors/:id/visits` | A G | Visit history (scoped) |
+
+### Visits
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/visits` | A G R | Filters: `status`, `propertyId`, `from`, `to`, `hostUserId`, `search`. R: only hosted visits. |
+| GET | `/visits/active` | A G | Currently `CHECKED_IN`, scoped, for the guard's "who is inside" list |
+| POST | `/visits` | A G R | Pre-register (R: own unit, forced) or walk-in (G: `{ checkInNow: true, checkpointId }`) |
+| GET | `/visits/:id` | A G R | |
+| PATCH | `/visits/:id` | A G R | Only while `EXPECTED` |
+| POST | `/visits/:id/cancel` | A G R | `EXPECTED → CANCELLED`, and revokes the active pass |
+| POST | `/visits/:id/check-in` | A G | `{ checkpointId, passId?, openGate?: true }`. Runs in a transaction. Returns the visit plus the gate outcome. |
+| POST | `/visits/:id/check-out` | A G | `{ checkpointId }` |
+| POST | `/visits/:id/deny` | A G | `EXPECTED → DENIED`, with a reason (e.g. the guard refused entry) |
+
+### Visitor passes
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| POST | `/visits/:id/passes` | A G R | Issue, or reissue (revokes the previous pass). `{ validFrom?, validUntil? }` defaults around the expected arrival. |
+| GET | `/passes/:id` | A G R | Pass details and status (`ACTIVE`/`EXPIRED`/`REVOKED`/`USED`) |
+| GET | `/passes/:id/qr` | A G R | `image/svg+xml` QR of the signed payload, for the resident to show at the gate |
+| POST | `/passes/:id/revoke` | A G R | `{ reason }` |
+| POST | `/passes/verify` | A G | `{ payload, checkpointId }` → `{ verdict: ALLOW_CHECK_IN\|ALLOW_CHECK_OUT\|DENY, reason?, visit?, visitor?, warnings[] }`. Always records an access event. |
+
+### Gates (simulated)
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/checkpoints/:id/gate` | A G | `{ state, changedAt, version }`. Polled by the UIs. |
+| POST | `/checkpoints/:id/gate/commands` | A G | `{ command: OPEN\|CLOSE\|RESET\|SIMULATE_FAULT }` → 202 with the new state, or 409 `GATE_*`. `SIMULATE_FAULT` is disabled when `NODE_ENV=production`. |
+| GET | `/checkpoints/:id/gate/events` | A G | Paginated gate history |
+| GET | `/gates` | A G | All gates in scope with their current state (the gate monitor page) |
+
+### Access events
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/access-events` | A G | Filter by `result`, `denyReason`, `propertyId`, `checkpointId` and date |
+
+### Visitor restrictions
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/visitor-restrictions` | A G | G: read-only, scoped |
+| POST | `/visitor-restrictions` | A | |
+| PATCH | `/visitor-restrictions/:id` | A | Edit, or lift (`isActive: false`) |
+
+### Incidents
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/incidents` | A G | G: own reports only. Filter by `status`, `severity`, `category`, `propertyId`. |
+| POST | `/incidents` | A G | G: the property must be one they're assigned to |
+| GET | `/incidents/:id` | A G | |
+| PATCH | `/incidents/:id` | A | Status, resolution notes. Valid status transitions are enforced. |
+
+### Dashboard
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/dashboard/summary?propertyId=` | A G | Visitors today, active now, completed today, denied today, open incidents |
+| GET | `/dashboard/visitor-trends?days=14&propertyId=` | A | Daily check-ins and denials (SQL `date_trunc` in the property's time zone) |
+| GET | `/dashboard/recent-activity?limit=10` | A | Recent incidents and gate events |
+
+### Audit logs
+| Method | Path | Roles | Purpose |
+|---|---|---|---|
+| GET | `/audit-logs` | A | Filter by `actorId`, `action`, `entityType`, `entityId` and date |
+
+### Documentation
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/openapi.json` | Machine-readable OpenAPI 3.1 document, generated from the Zod schemas |
+| GET | `/api/docs` | Swagger UI. Enabled in development. In production it is behind admin auth or disabled (decided in Phase 6). |
+
+## 3. Example flow: guard scans a pre-registered visitor
+
+```text
+POST /api/v1/passes/verify   { "payload": "SGP1.4f6c…​.Qm9i…", "checkpointId": "…" }
+→ 200 { "data": { "verdict": "ALLOW_CHECK_IN", "visit": {…}, "visitor": {…}, "warnings": [] } }
+
+POST /api/v1/visits/{visitId}/check-in   { "checkpointId": "…", "passId": "4f6c…", "openGate": true }
+→ 200 { "data": { "visit": { "status": "CHECKED_IN", … }, "gate": { "state": "OPENING", "action": "OPEN_REQUESTED" } } }
+
+Same request again (double-tap, or a second guard):
+→ 409 { "error": { "code": "VISIT_ALREADY_CHECKED_IN", … } }
+```
+
+## 4. Decisions to revisit later (not blocking)
+
+- **Idempotency keys** (an `Idempotency-Key` header) for mobile retries on flaky networks.
+  The conditional updates already make check-in and check-out safe to retry: a retry gets a
+  409, and the client treats that as "already done". Proper idempotency keys are a possible
+  Phase 6 improvement.
+- **Server-Sent Events** for gate state instead of polling.

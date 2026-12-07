@@ -1,0 +1,20 @@
+# pnpm workspace definition.
+# Every folder matched below is a workspace package with its own package.json.
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Catalog: one source of truth for versions that MUST match across workspaces.
+# A workspace references an entry with  "react": "catalog:"
+# React must be identical in web and mobile: Expo SDK 58 pins react 19.3.0, and
+# duplicate React versions in a monorepo cause runtime errors in React Native.
+catalog:
+  react: 19.3.0
+  react-dom: 19.3.0
+  typescript: 6.0.3          # not 7.x: typescript-eslint supports <6.1.0
+  zod: ^4.6.7
+  "@types/node": ^24.19.4
+
+# Expo SDK 54+ supports pnpm's default isolated node_modules layout.
+# If Metro or native autolinking misbehaves in Phase 4, the documented fallback is:
+# nodeLinker: hoisted
