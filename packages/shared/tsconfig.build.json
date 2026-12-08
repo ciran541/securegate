@@ -1,0 +1,12 @@
+{
+  // Used by `pnpm build`: compiles src/ (without tests) to dist/ as ESM + .d.ts.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": []
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

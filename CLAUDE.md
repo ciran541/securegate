@@ -60,7 +60,9 @@ Label every command in the docs with the environment it runs in:
 | Nginx | `nginx:1.30-alpine` (stable branch) | |
 
 Shared versions live in the `catalog:` section of `pnpm-workspace.yaml`. Packages reference
-them as `"react": "catalog:"`.
+them as `"react": "catalog:"`. Dependency install scripts are blocked by pnpm 10. Each one we
+checked is listed under `ignoredBuiltDependencies` with a reason. Allow a new one only after
+checking what it does.
 
 ## Architecture rules
 
@@ -71,6 +73,12 @@ them as `"react": "catalog:"`.
   There is no repository layer on top of Prisma. Complex or raw SQL goes in `*.queries.ts`.
 - **Validation:** every request body, query and params is validated with Zod by the
   `validate()` middleware. Request schemas that clients also need live in `packages/shared`.
+  Controllers read parsed input with `input(req, 'body' | 'query' | 'params', Schema)`
+  (Express 5's `req.query` is read-only, so nothing is written back onto it).
+- **Services** take a `RequestContext` (`{ actor, ip, requestId }`) built by
+  `requestContext(req)`, never `req`/`res`. They return plain DTOs mapped by a `toXDto()`
+  function (dates as ISO strings, never `passwordHash`). Writes call `writeAudit(tx, …)`
+  inside the same transaction.
 - **Authorisation is server-side.** Role checks happen in route middleware (`authorize()`).
   Property and ownership scope is checked in services. A resource outside the caller's
   scope returns **404**, not 403, so its existence is not leaked. Hiding UI is never enough.
@@ -106,12 +114,23 @@ them as `"react": "catalog:"`.
 - Line endings are LF (enforced by `.gitattributes`). This matters for shell scripts and Dockerfiles.
 - Prefer clear, boring code over clever abstractions. Do not add dependencies without a reason.
 
+## Local setup facts
+
+- **One `.env` in the repo root** feeds Docker Compose, the API, the Prisma CLI, the seed and
+  the tests. It is git-ignored. Never print or commit its values.
+- The dev database is Docker `postgres:18` on **127.0.0.1:5433** (this PC already runs a native
+  PostgreSQL 17 Windows service on 5432; never touch it). Tests use `securegate_test`.
+- Windows PowerShell 5.1 mangles quotes in JSON passed to `curl.exe -d`. In docs, send JSON
+  from a file with `--data-binary "@file.json"`.
+
 ## Commands (root)
 
 ```
-pnpm install            # install all workspaces
-pnpm lint | typecheck | test | build   # run across all workspaces (if-present)
-pnpm --filter @securegate/api <script> # run one workspace's script
+pnpm install            # install all workspaces (+ builds packages/shared, generates Prisma client)
+pnpm db:up | db:down    # start / stop the dev database (docker-compose.dev.yml)
+pnpm dev:api            # build shared, run the API with tsx watch on :4000
+pnpm lint | typecheck | test | build   # run across all workspaces (API tests need the DB up)
+pnpm --filter @securegate/api <script> # one workspace: db:deploy, db:migrate, db:seed, db:studio…
 ```
 
 ## Documentation rule

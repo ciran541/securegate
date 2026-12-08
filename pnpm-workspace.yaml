@@ -14,7 +14,26 @@ catalog:
   typescript: 6.0.3          # not 7.x: typescript-eslint supports <6.1.0
   zod: ^4.6.7
   "@types/node": ^24.19.4
+  # Tooling shared by every workspace that has TypeScript code
+  eslint: ^10.16.0
+  "@eslint/js": ^10.0.1
+  typescript-eslint: ^8.74.0
+  vitest: ^5.1.2
 
 # Expo SDK 54+ supports pnpm's default isolated node_modules layout.
 # If Metro or native autolinking misbehaves in Phase 4, the documented fallback is:
 # nodeLinker: hoisted
+
+# pnpm 10 does not run dependencies' install scripts unless they are listed here.
+# Each was checked (Phase 2) and none is needed, so all are explicitly ignored:
+#   argon2          ships prebuilt binaries (win32-x64, linux-x64…); its script only rebuilds them
+#   esbuild         its postinstall just verifies the platform binary pnpm already installed
+#   prisma          preinstall only checks the Node version
+#   @prisma/engines the CLI downloads the schema engine on first use if it is missing
+#   @scarf/scarf    install-time telemetry from swagger-ui-express; we opt out
+ignoredBuiltDependencies:
+  - "@prisma/engines"
+  - "@scarf/scarf"
+  - argon2
+  - esbuild
+  - prisma

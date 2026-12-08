@@ -1,0 +1,11 @@
+{
+  // Used by the editor and `pnpm typecheck`: covers source AND tests.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["src"]
+}

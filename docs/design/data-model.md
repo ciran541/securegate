@@ -1,7 +1,9 @@
 # Data Model: Entities, Relationships and Constraints
 
-> **Status:** Phase 1 design. In Phase 2 this becomes `apps/api/prisma/schema.prisma`, and
-> that file then becomes the source of truth. This document stays as the explanation of *why*.
+> **Status:** Implemented in Phase 2 as
+> [apps/api/prisma/schema.prisma](../../apps/api/prisma/schema.prisma), which is now the source
+> of truth. This document stays as the explanation of *why*. The Phase 2 implementation notes
+> at the end list where the implementation differs from the original design.
 
 Conventions:
 - Primary keys are `UUID`s (`gen_random_uuid()`, built into Postgres 13+). The exception is
@@ -281,3 +283,17 @@ with units and checkpoints, 1 admin, 3 guards (one assigned to both properties),
 around 30 visitors, and visits spread over the last 14 days so the trend chart has data. It
 also includes a few denied access events, incidents and gate events. The seed is idempotent
 (upserts keyed by email/code), so re-running it is safe.
+
+## Phase 2 implementation notes
+
+What changed or was decided while writing the real schema:
+
+| Topic | Decision |
+|---|---|
+| Partial unique indexes | Expressed **in the schema** with Prisma 7's `partialIndexes` preview feature (`@@unique([...], where: raw("..."))`), not as raw SQL. Prisma then knows about them, and later migrations won't try to drop them. |
+| CHECK constraints | Raw SQL in migration `..._check_constraints` (7 constraints): resident has a unit; check-out after check-in; `CHECKED_IN` has a time; pass and restriction windows; a denied access event has a reason (and a granted one has none); `gate_version >= 0`. Prisma ignores CHECK constraints when diffing, verified with `prisma migrate diff`. |
+| `audit_logs.id` | `BIGSERIAL` (Prisma `BigInt @default(autoincrement())`) rather than an identity column. Same behaviour for us. Note: JavaScript receives it as a `BigInt`, so the audit-log endpoint must send it as a string. |
+| Timestamps | `properties`, `units`, `checkpoints`, `visitor_restrictions` and `guard_assignments` also got `created_at` (and `updated_at` where rows change). |
+| PostgreSQL enum type names | snake_case (`visit_status`, `gate_state`, …) via `@@map`. |
+| Visitor name index | The `lower(full_name)` expression index is **not** created yet. Prisma cannot describe expression indexes, and a raw-SQL one risks being dropped by later migrations. Search uses `ILIKE`, which a B-tree would not help anyway. Revisit with a trigram index if search becomes slow. |
+| Password hashes | The Prisma client is configured with a global `omit` for `User.passwordHash`, so the hash is never loaded unless a query opts in. |

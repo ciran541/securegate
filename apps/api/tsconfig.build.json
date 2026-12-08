@@ -1,0 +1,11 @@
+{
+  // Used by `pnpm build`: compiles src/ (without tests) to dist/. Run with `node dist/server.js`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

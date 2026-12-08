@@ -1,0 +1,12 @@
+{
+  // Used by the editor, `pnpm typecheck`, Vitest and tsx: covers source, tests, seed and config.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "noEmit": true,
+    "declaration": false // an app, not a library: no .d.ts output needed
+  },
+  "include": ["src", "test", "prisma", "prisma.config.ts", "vitest.config.ts"]
+}

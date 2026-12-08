@@ -1,7 +1,7 @@
 # 02 — Local Development Environment
 
-> **Phase 1 scope:** installing and verifying the tools. Phase 2 adds "running the API and
-> database". Phases 3 and 4 add the web and mobile sections.
+> **Phase 1** installs and verifies the tools (§1–13). **Phase 2** adds §14, running the
+> database and the API. Phases 3 and 4 add the web and mobile sections.
 
 ## Environment labels used in every guide
 
@@ -311,3 +311,41 @@ with two separate `~/.ssh` folders. Phase 8 explains which one to use.
    script?
 6. What is the difference between a Docker **image** and a **container**, based on exercise 3?
 7. Why does Expo Go need to be on the same Wi-Fi network as your PC?
+
+---
+
+## 14. Running the database and the API (Phase 2)
+
+Your daily routine, once the setup in [03 §3](03-database-and-migrations.md#3-daily-commands)
+has been done one time:
+
+**[Windows PowerShell]** in `C:\SecureGate`
+```powershell
+# Make sure Docker Desktop is running (whale icon: "Engine running"), then:
+pnpm db:up                 # PostgreSQL 18 in Docker on 127.0.0.1:5433
+pnpm dev:api               # API on http://localhost:4000/api/v1, restarts on every save
+```
+
+| URL | What |
+|---|---|
+| <http://localhost:4000/api/v1/health/ready> | `{"data":{"status":"ok","database":"up"}}` |
+| <http://localhost:4000/api/docs> | Swagger UI: every endpoint, with a "Try it out" button |
+| <http://localhost:4000/api/v1/openapi.json> | The OpenAPI document (machine-readable) |
+
+Other commands you'll use:
+
+| What | Command |
+|---|---|
+| Run all checks | `pnpm lint`, `pnpm typecheck`, `pnpm test` |
+| API tests only | `pnpm --filter @securegate/api test` (needs the database running) |
+| Stop the database (keeps data) | `pnpm db:down` |
+
+**One `.env` file** in the repo root configures both Docker Compose and the API. It is
+explained in [03 §2](03-database-and-migrations.md#2-the-env-file-one-file-for-everything).
+Never commit it.
+
+**Port note:** this PC also runs a native PostgreSQL 17 Windows service on 5432. SecureGate's
+Docker database deliberately uses **5433**, so the two never collide.
+
+Deeper guides: [03 — Database & migrations](03-database-and-migrations.md) and
+[04 — REST API & authentication](04-rest-api-and-authentication.md).

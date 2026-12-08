@@ -13,8 +13,20 @@ buildings, offices and commercial properties.
 All gate and access-control hardware is **simulated in software**. All people in seed data
 are fictional.
 
-> **Status:** Phase 1 (requirements, architecture and plan) is complete. No application code
-> exists yet. See [docs/implementation-plan.md](docs/implementation-plan.md).
+> **Status:** Phase 2 delivered: PostgreSQL schema and migrations, and the Express API with
+> authentication, roles and scope, users, properties, units and checkpoints, plus 155
+> automated tests. See [docs/implementation-plan.md](docs/implementation-plan.md).
+
+## Quick start (Windows PowerShell)
+
+```powershell
+pnpm install
+Copy-Item .env.example .env        # then fill in the secrets (see docs/03 §2)
+pnpm db:up                         # PostgreSQL 18 in Docker on 127.0.0.1:5433
+pnpm --filter @securegate/api db:deploy
+pnpm --filter @securegate/api db:seed
+pnpm dev:api                       # http://localhost:4000/api/docs
+```
 
 ## Repository layout
 
@@ -48,10 +60,12 @@ securegate/
 | [design/data-model](docs/design/data-model.md) | Entities, relationships and constraints |
 | [design/api-design](docs/design/api-design.md) | REST conventions and endpoint catalogue |
 | [implementation-plan](docs/implementation-plan.md) | The ten phases and their deliverables |
-| [02-local-development](docs/02-local-development.md) | Installing and verifying local tools |
+| [02-local-development](docs/02-local-development.md) | Installing and verifying local tools; daily routine |
+| [03-database-and-migrations](docs/03-database-and-migrations.md) | PostgreSQL in Docker, Prisma schema, migrations, seed, test DB |
+| [04-rest-api-and-authentication](docs/04-rest-api-and-authentication.md) | Request flow, errors, tokens, roles and scope, validation, protections |
 | [15-hands-on-learning-tracker](docs/15-hands-on-learning-tracker.md) | Tasks you perform yourself |
 
-Guides 03–14 are written in the phase that implements their topic.
+Guides 05–14 are written in the phase that implements their topic.
 
 ## Prerequisites (summary)
 

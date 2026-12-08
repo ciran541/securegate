@@ -310,7 +310,7 @@ sequenceDiagram
 | Element | Decision |
 |---|---|
 | Password hashing | **Argon2id** (`argon2` package, library defaults ≈ OWASP baseline). Login timing for unknown emails is equalised by verifying against a dummy hash. |
-| Access token | JWT, HS256, signed with `jose`. 15 min. Claims: `sub`, `role`, `iss`, `aud`, `iat`, `exp`, `jti`. Sent as `Authorization: Bearer`. |
+| Access token | JWT, HS256, signed with `jose`. 15 min. Claims: `sub`, `role`, `sid` (session = refresh-token family, used by logout), `iss`, `aud`, `iat`, `exp`, `jti`. Sent as `Authorization: Bearer`. |
 | Refresh token | **Opaque** 256-bit random value, **not a JWT**. Only its SHA-256 hash is stored, so a database leak does not leak usable tokens. It has a `familyId` (one per login), and rotation creates a new token in the same family. |
 | Reuse detection | If an already-rotated token is presented, assume theft: revoke every token in that family and return 401. The genuine user logs in again. |
 | Web storage | Access token **in memory** (a JS variable). Refresh token in an `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth` cookie. JavaScript can never read the refresh token. Requests use a Bearer header, not cookies, so ordinary API calls are not exposed to CSRF. The refresh endpoint additionally checks the `Origin` header. |
@@ -533,15 +533,19 @@ These were checked against the npm registry, Docker Hub and official docs during
 2. **TypeScript 7.0 is npm's `latest`, but don't use it.** typescript-eslint 8.74 declares
    `typescript >=4.8.4 <6.1.0`. TypeScript 7 is the native (Go) compiler, and the tools that
    call the TS API may not support it yet. **Pin 6.0.3** via the pnpm catalog.
-3. **Prisma's `latest` tag points to `8.0.0-rc.36`, a release candidate.** Pin
+3. **Prisma's `latest` tag points to an 8.0 release candidate** (`8.0.0-rc.40` on 2026-12-07). Pin
    `prisma`, `@prisma/client` and `@prisma/adapter-pg` at **7.10.1**. Prisma 7 changes that
-   affect us *(verify details in Phase 2)*:
+   affect us (**verified against the Prisma docs and in practice, Phase 2**):
    - Generator `provider = "prisma-client"` with a required `output` (we use
      `src/generated/prisma`). The client is no longer in `node_modules`.
    - **Driver adapter required:** `new PrismaClient({ adapter: new PrismaPg({ connectionString }) })`.
      Pool and timeout defaults now come from `pg`, so connection timeouts are set explicitly.
    - **`prisma.config.ts` holds the datasource URL** and the seed command. `.env` is not
-     auto-loaded; `dotenv/config` is imported there.
+     auto-loaded; our config loads the repo-root `.env` with dotenv.
+   - Generator options `moduleFormat = "esm"` and `importFileExtension = "js"` make the
+     generated client fit our NodeNext + tsc setup. It also works with tsx and Vitest.
+   - Partial indexes are supported with the `partialIndexes` preview feature. We use it
+     instead of hand-written SQL.
    - Prisma 7 is ESM. `migrate dev` no longer runs `generate` or seeding automatically, so
      both are explicit steps in our scripts.
 4. **React must be identical across the monorepo.** Expo 58 pins `react@19.3.0`, while npm
@@ -550,16 +554,22 @@ These were checked against the npm registry, Docker Hub and official docs during
 5. **Expo + pnpm monorepo.** Supported with isolated installs since SDK 54. Metro monorepo
    config is automatic with `expo/metro-config`. The fallback is `nodeLinker: hoisted`.
    Expo-managed packages are always added with `npx expo install` so versions match SDK 58.
-6. **pnpm 10 blocks dependency install scripts by default.** Packages with native or
-   postinstall steps (e.g. `argon2`, `esbuild`, possibly Prisma) must be approved with
-   `pnpm approve-builds`, which records them in `pnpm-workspace.yaml` (`onlyBuiltDependencies`).
+6. **pnpm 10 blocks dependency install scripts by default.** Phase 2 checked each blocked
+   script (`argon2`, `esbuild`, `prisma`, `@prisma/engines`, `@scarf/scarf`) and none is
+   needed. argon2 ships prebuilt binaries, and the Prisma CLI fetches its engine on first use.
+   They are listed under `ignoredBuiltDependencies` in `pnpm-workspace.yaml`, with the reason
+   for each.
    pnpm 12 is the latest major, but we stay on the installed 10.34.5, pinned via `packageManager`.
 7. **`argon2` is a native addon.** It ships prebuilt binaries for Windows x64 and Linux glibc
    and musl. We use **Debian slim** Node images (glibc) rather than Alpine for the API, to
    avoid musl and toolchain surprises.
 8. **PostgreSQL 18 Docker image volume path.** Starting with 18, the image's data directory
    layout changed: the volume mounts at `/var/lib/postgresql`, not `/var/lib/postgresql/data`
-   *(verify in Phase 2)*. Postgres 19 also exists, but it is new, so we choose 18.
+   (**verified in Phase 2**: the 18 Dockerfile declares `VOLUME /var/lib/postgresql` and
+   `PGDATA=/var/lib/postgresql/18/docker`). Postgres 19 also exists, but it is new, so we
+   choose 18.
+   **Local port:** the developer PC already runs a native PostgreSQL 17 Windows service on
+   5432, so `docker-compose.dev.yml` publishes the container on **127.0.0.1:5433**.
 9. **Phone ↔ PC networking.** The phone must reach `http://<PC-LAN-IP>:4000`. This requires
    both devices on the same Wi-Fi (guest networks often isolate clients), and a Windows
    Firewall inbound rule for TCP 4000 on the *Private* profile. Cleartext HTTP is fine in

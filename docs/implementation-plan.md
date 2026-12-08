@@ -9,7 +9,7 @@ Legend: 🤖 = Claude implements · 🧑 = you perform (learning task, guided by
 
 ---
 
-## Phase 1: Requirements, architecture, repository setup ✅ (awaiting approval)
+## Phase 1: Requirements, architecture, repository setup ✅ (approved 2026-12-07)
 - 🤖 Requirements ([00](00-project-overview.md)), architecture ([01](01-architecture.md)),
   data model ([design/data-model](design/data-model.md)), API catalogue ([design/api-design](design/api-design.md)).
 - 🤖 Root workspace files: `package.json`, `pnpm-workspace.yaml` (with catalog),
@@ -20,7 +20,7 @@ Legend: 🤖 = Claude implements · 🧑 = you perform (learning task, guided by
 - 🧑 Install and verify Node 24, WSL 2 + Ubuntu, Docker Desktop, Expo Go, VS Code
   extensions, `git init` and the first commit.
 
-## Phase 2: PostgreSQL, Express API, authentication & authorisation
+## Phase 2: PostgreSQL, Express API, authentication & authorisation ✅ (approved 2026-12-08)
 - 🤖 `docker-compose.dev.yml` (Postgres 18 bound to `127.0.0.1:5432`, named volume, health check).
 - 🤖 `packages/shared`: enums, error codes, Zod request schemas.
 - 🤖 `apps/api` skeleton: env validation, pino logging + redaction, request IDs, helmet,

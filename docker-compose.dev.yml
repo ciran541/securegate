@@ -1,0 +1,46 @@
+# =============================================================================
+# SecureGate: LOCAL DEVELOPMENT database
+# =============================================================================
+# Runs ONLY PostgreSQL in Docker. The API, web and mobile apps run with Node on Windows.
+#
+#   [Windows PowerShell]  docker compose -f docker-compose.dev.yml up -d
+#   [Windows PowerShell]  docker compose -f docker-compose.dev.yml ps        # wait for "healthy"
+#   [Windows PowerShell]  docker compose -f docker-compose.dev.yml logs -f postgres
+#   [Windows PowerShell]  docker compose -f docker-compose.dev.yml stop      # data is kept
+#
+# Values like ${POSTGRES_PASSWORD} are read from the `.env` file in this folder.
+# Guide: docs/03-database-and-migrations.md
+# =============================================================================
+
+name: securegate-dev
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      # `:?` makes Compose refuse to start with a clear message if the value is missing.
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      TZ: UTC
+    ports:
+      # HOST:CONTAINER. Bound to 127.0.0.1 so only this PC can connect (not your Wi-Fi).
+      # Host port 5433, not 5432: this PC already runs a native PostgreSQL 17 Windows
+      # service on 5432. Inside the container Postgres still listens on 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # PostgreSQL 18+ images keep data under /var/lib/postgresql (17 and older used
+      # /var/lib/postgresql/data). The named volume survives `down` and container re-creation.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # "Ready to accept connections for this user and database?" Compose shows the result
+      # as (healthy) / (unhealthy) in `docker compose ps`.
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

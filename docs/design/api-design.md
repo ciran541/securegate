@@ -1,7 +1,10 @@
 # API Design: Conventions and Endpoint Catalogue
 
-> **Status:** Phase 1 design. In Phase 2 the live OpenAPI document (generated from the Zod
-> schemas) becomes the authoritative reference. It is served at `/api/docs`.
+> **Status:** Health, auth, users, properties, units and checkpoints are implemented
+> (Phase 2). The live OpenAPI document, generated from the same Zod schemas that validate
+> requests, is the authoritative reference: Swagger UI at `/api/docs`, JSON at
+> `/api/v1/openapi.json`. Everything else in the catalogue arrives in later phases.
+> The Phase 2 implementation notes at the end list the differences from this design.
 
 ## 1. Conventions
 
@@ -115,11 +118,11 @@ Legend: **A** = ADMIN, **G** = GUARD (scoped to assigned properties), **R** = RE
 | GET | `/properties` | A G R | A: all. G: assigned. R: own property. |
 | POST | `/properties` | A | |
 | GET / PATCH | `/properties/:id` | A (G/R read, scoped) | |
-| GET | `/properties/:id/units` | A G R | R sees only its own unit's property |
-| POST | `/properties/:id/units` | A | |
+| GET | `/properties/:propertyId/units` | A G R | R sees only their own unit |
+| POST | `/properties/:propertyId/units` | A | |
 | PATCH | `/units/:id` | A | |
-| GET | `/properties/:id/checkpoints` | A G | |
-| POST | `/properties/:id/checkpoints` | A | |
+| GET | `/properties/:propertyId/checkpoints` | A G | |
+| POST | `/properties/:propertyId/checkpoints` | A | |
 | GET / PATCH | `/checkpoints/:id` | A (G read) | |
 
 ### Visitors (people)
@@ -218,3 +221,19 @@ Same request again (double-tap, or a second guard):
   409, and the client treats that as "already done". Proper idempotency keys are a possible
   Phase 6 improvement.
 - **Server-Sent Events** for gate state instead of polling.
+
+## 5. Phase 2 implementation notes
+
+| Topic | Decision |
+|---|---|
+| Access-token claims | Added **`sid`** (session id = the refresh-token family). `POST /auth/logout` revokes exactly that session, even when the client no longer has its refresh token. |
+| Refresh cookie | Name `sg_refresh`. `HttpOnly; SameSite=Strict; Path=/api/v1/auth`, plus `Secure` when `COOKIE_SECURE=true` (required in production). Responses carrying tokens send `Cache-Control: no-store`. |
+| Origin check | A refresh **from the cookie** is refused with **403 `ORIGIN_NOT_ALLOWED`** when an `Origin` header is present and not in `CORS_ORIGINS`. A missing Origin (non-browser clients such as curl) is allowed. SameSite=Strict is the main defence. |
+| Refresh lifetime | Sliding: every rotation issues a fresh 7-day token. A revoked-by-logout token gives 401 `UNAUTHENTICATED`. A rotated token gives 401 `REFRESH_TOKEN_REUSED` and revokes the family. Two parallel refreshes with the same token: one wins, the other counts as reuse. |
+| Change password | Wrong current password → **422 `WRONG_PASSWORD`** (not 401, which would trigger the client's refresh logic). Success → 204; other sessions are revoked, the current one is kept. |
+| Admin self-protection | An admin cannot change their own role or deactivate themselves → 422 `SELF_MODIFICATION_NOT_ALLOWED`. |
+| User role changes | Leaving the GUARD role deletes the guard's property assignments. A non-resident's `unitId` is cleared automatically. Deactivation revokes all sessions. |
+| Units for residents | `GET /properties/:propertyId/units` returns **only the resident's own unit** (data minimisation). |
+| Generic conflicts | Duplicate property code, unit label (per property) or checkpoint name (per property) → 409 `CONFLICT`. Duplicate email → 409 `EMAIL_TAKEN`. |
+| Extra codes | `PAYLOAD_TOO_LARGE` (413, body > 100 kB), `BUSINESS_RULE_VIOLATION` (422, e.g. unknown unit id in a body). |
+| Validation details | Body fields are reported bare (`email`). Query and params are prefixed (`query.pageSize`, `params.id`). |

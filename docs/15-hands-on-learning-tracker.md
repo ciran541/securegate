@@ -9,7 +9,7 @@ does not run these for you unless you explicitly ask for help with a specific st
   then records the date. Claude never marks a task done on its own.
 - "Verify" is the evidence that proves completion. Being able to show it is the point.
 
-_Last updated: 2026-12-02 (Phase 1). No tasks are confirmed complete yet._
+_Last updated: 2026-12-08 (Phase 2). Confirmed: T-01 to T-04._
 
 ---
 
@@ -17,22 +17,34 @@ _Last updated: 2026-12-02 (Phase 1). No tasks are confirmed complete yet._
 
 | ID | Task | Guide | What you should learn | Verify | Status | Confirmed |
 |---|---|---|---|---|---|---|
-| T-01 | Upgrade Node.js to 24 LTS and confirm pnpm still works | [02 §Step 1](02-local-development.md#step-1-upgrade-nodejs-to-24-lts) | How Node versions affect package compatibility (`engines`), and how PATH and global packages work on Windows | `node --version` → `v24.x`, `pnpm --version` → `10.34.5` | ⬜ | |
-| T-02 | Configure Git, `git init`, make the Phase 1 commit | [02 §Step 2](02-local-development.md#step-2-configure-git) | How `.gitignore` and `.gitattributes` protect secrets and line endings | `git log --oneline` shows 1 commit. `git ls-files` lists no `.env`. | ⬜ | |
-| T-03 | Install WSL 2 + Ubuntu 24.04 | [02 §Step 3](02-local-development.md#step-3-install-wsl-2-with-ubuntu-2404) | What WSL 2 is (a real Linux kernel in a VM) and how the filesystems map | `wsl -l -v` shows `Ubuntu-24.04 … 2`. `lsb_release -a` shows 24.04. | ⬜ | |
-| T-04 | Install Docker Desktop with WSL integration | [02 §Step 4](02-local-development.md#step-4-install-docker-desktop) | That the Docker CLI is a client and the engine runs in a Linux VM | `docker version` shows Client **and** Server. `hello-world` runs from PowerShell **and** WSL. | ⬜ | |
+| T-01 | Upgrade Node.js to 24 LTS and confirm pnpm still works | [02 §Step 1](02-local-development.md#step-1-upgrade-nodejs-to-24-lts) | How Node versions affect package compatibility (`engines`), and how PATH and global packages work on Windows | `node --version` → `v24.x`, `pnpm --version` → `10.34.5` | ✅ | 2026-12-07 |
+| T-02 | Configure Git, `git init`, make the Phase 1 commit | [02 §Step 2](02-local-development.md#step-2-configure-git) | How `.gitignore` and `.gitattributes` protect secrets and line endings | `git log --oneline` shows 1 commit. `git ls-files` lists no `.env`. | ✅ | 2026-12-07 |
+| T-03 | Install WSL 2 + Ubuntu 24.04 | [02 §Step 3](02-local-development.md#step-3-install-wsl-2-with-ubuntu-2404) | What WSL 2 is (a real Linux kernel in a VM) and how the filesystems map | `wsl -l -v` shows `Ubuntu-24.04 … 2`. `lsb_release -a` shows 24.04. | ✅ | 2026-12-07 |
+| T-04 | Install Docker Desktop with WSL integration | [02 §Step 4](02-local-development.md#step-4-install-docker-desktop) | That the Docker CLI is a client and the engine runs in a Linux VM | `docker version` shows Client **and** Server. `hello-world` runs from PowerShell **and** WSL. | ✅ | 2026-12-07 |
 | T-05 | Install or update Expo Go on your phone | [02 §Step 5](02-local-development.md#step-5-install-expo-go-on-your-phone) | What Expo Go contains, and why the SDK version must match | Expo Go is installed and updated (SDK support confirmed in Phase 4) | ⬜ | |
 | T-06 | Install the recommended VS Code extensions | [02 §Step 6](02-local-development.md#step-6-vs-code-extensions) | The editor tooling for this stack | Extensions listed as installed | ⬜ | |
 | T-07 | Run the Phase 1 Docker/WSL exercises | [02 §12](02-local-development.md#12-hands-on-exercise) | Images vs containers, and what process isolation means | You can answer the questions in [02 §13](02-local-development.md#13-questions-you-should-be-able-to-answer) | ⬜ | |
 
+> **How T-01 to T-04 were done:** at your request, Claude ran the installs (Node 24 via winget,
+> Git setup and the first commit, the WSL features, the Ubuntu 24.04 install and the Docker Desktop install).
+> You created the Linux user, accepted the Docker licence and ran the T-03/T-04 checks yourself.
+> If you want the hands-on practice later, repeat the T-03/T-04 checks in a fresh terminal and read [02 §Step 3–4](02-local-development.md#step-3-install-wsl-2-with-ubuntu-2404).
+
 ## Phase 2: Database & API
 
-| ID | Task | What you should learn | Verify | Status | Confirmed |
-|---|---|---|---|---|---|
-| T-08 | Start PostgreSQL with `docker-compose.dev.yml` | Port publishing to `127.0.0.1`, named volumes, health checks | `docker compose -f docker-compose.dev.yml ps` shows `healthy` | ⬜ | |
-| T-09 | Create and apply a database migration yourself (add a column, migrate, generate) | How `prisma migrate dev` diffs the schema, writes SQL, and records it in `_prisma_migrations` | A new folder in `prisma/migrations/`; the column is visible in `\d` | ⬜ | |
-| T-10 | Inspect PostgreSQL records with `psql` inside the container | How to query and inspect the schema directly | `docker compose exec postgres psql …` → `\dt`, `SELECT` from `visits` | ⬜ | |
-| T-11 | Test the REST API with `curl.exe`: login → call a protected route → refresh → logout → reuse an old refresh token | Bearer tokens, status codes, refresh rotation and reuse detection | You observe a 200, 401 `TOKEN_EXPIRED`/`REFRESH_TOKEN_REUSED`, and 204 at the right steps | ⬜ | |
+| ID | Task | Guide | What you should learn | Verify | Status | Confirmed |
+|---|---|---|---|---|---|---|
+| T-08 | Start PostgreSQL with `docker-compose.dev.yml` | [03 §7 T-08](03-database-and-migrations.md#t-08-start-postgresql-with-docker-compose) | Port publishing to `127.0.0.1`, named volumes, health checks, and why `POSTGRES_PASSWORD` only applies on first start | `docker compose -f docker-compose.dev.yml ps` shows `(healthy)` and `127.0.0.1:5433->5432/tcp`. Data survives `pnpm db:down` / `pnpm db:up`. | 🟡 | |
+| T-09 | Create and apply a database migration yourself (add a column, migrate, generate), then undo it cleanly | [03 §7 T-09](03-database-and-migrations.md#t-09-create-and-apply-a-migration-yourself) | How `prisma migrate dev` diffs the schema, writes SQL, and records it in `_prisma_migrations`. What drift is. When `migrate reset` is acceptable. | A new folder in `prisma/migrations/`. The column is visible in `\d properties`. Afterwards `db:status` on `main` says up to date. | ⬜ | |
+| T-10 | Inspect PostgreSQL records with `psql` inside the container | [03 §7 T-10](03-database-and-migrations.md#t-10-inspect-the-database-with-psql) | Querying and inspecting the schema directly. Watching a CHECK constraint refuse bad data. | `\dt` lists 15 tables. A `GROUP BY status` query on `visits`. The CHECK violation error. | ⬜ | |
+| T-11 | Test the REST API with `curl.exe`: login → protected route → expiry → refresh → reuse an old refresh token → logout → web cookie flow | [04 §8](04-rest-api-and-authentication.md#8-hands-on-t-11-the-whole-token-lifecycle-with-curlexe) | Bearer tokens, status codes, refresh rotation, reuse detection, cookie flags | You observe 200, 403, 401 `TOKEN_EXPIRED`, 401 `REFRESH_TOKEN_REUSED`, 204 and 403 `ORIGIN_NOT_ALLOWED` at the right steps | ⬜ | |
+
+> **T-08 so far (2026-12-08):** you created `.env` and ran the first `up -d` yourself. The
+> container started before `.env` was filled in, so the database kept the placeholder
+> password. At your request, Claude generated new secrets into `.env` (without displaying
+> them) and recreated the empty volume (`down -v`, `up -d`). Remaining for you: steps 3–4 of
+> [03 §7 T-08](03-database-and-migrations.md#t-08-start-postgresql-with-docker-compose)
+> (inspect the volume, prove the data survives a restart). Then confirm T-08.
 
 ## Phase 3–5: Web & mobile
 

@@ -1,12 +1,15 @@
 {
   "name": "securegate",
   "private": true,
-  "description": "SecureGate – visitor and access management system (monorepo root)",
+  "description": "SecureGate \u2013 visitor and access management system (monorepo root)",
   "packageManager": "pnpm@10.34.5",
   "engines": {
     "node": ">=24.3.0 <25"
   },
   "scripts": {
+    "dev:api": "pnpm --filter @securegate/shared build && pnpm --filter @securegate/api dev",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d",
+    "db:down": "docker compose -f docker-compose.dev.yml stop",
     "lint": "pnpm -r --if-present run lint",
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
