@@ -23,6 +23,13 @@ import * as authService from './auth.service.js';
 
 export const REFRESH_COOKIE = 'sg_refresh';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+/**
+ * A harmless "a web session probably exists" marker for the Next.js app. The refresh cookie
+ * is only sent to /api/v1/auth, so page requests (/dashboard…) can't see it; this one is sent
+ * everywhere so apps/web/src/proxy.ts can redirect logged-out visitors to /login before
+ * rendering. It holds no secret: the API never trusts it.
+ */
+export const SESSION_MARKER_COOKIE = 'sg_session';
 
 function sendSession(res: Response, session: authService.IssuedSession): void {
   const body: AuthTokensResponse = {
@@ -39,6 +46,13 @@ function sendSession(res: Response, session: authService.IssuedSession): void {
       path: REFRESH_COOKIE_PATH, // only sent to /api/v1/auth/*, not to every API call
       expires: session.refreshTokenExpiresAt,
     });
+    res.cookie(SESSION_MARKER_COOKIE, '1', {
+      httpOnly: true,
+      secure: env.COOKIE_SECURE,
+      sameSite: 'strict',
+      path: '/',
+      expires: session.refreshTokenExpiresAt,
+    });
   } else {
     body.refreshToken = session.refreshToken;
   }
@@ -48,12 +62,9 @@ function sendSession(res: Response, session: authService.IssuedSession): void {
 }
 
 function clearRefreshCookie(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE, {
-    httpOnly: true,
-    secure: env.COOKIE_SECURE,
-    sameSite: 'strict',
-    path: REFRESH_COOKIE_PATH,
-  });
+  const base = { httpOnly: true, secure: env.COOKIE_SECURE, sameSite: 'strict' } as const;
+  res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_COOKIE_PATH });
+  res.clearCookie(SESSION_MARKER_COOKIE, { ...base, path: '/' });
 }
 
 export async function login(req: Request, res: Response) {

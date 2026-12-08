@@ -1,7 +1,8 @@
 # API Design: Conventions and Endpoint Catalogue
 
 > **Status:** Health, auth, users, properties, units and checkpoints are implemented
-> (Phase 2). The live OpenAPI document, generated from the same Zod schemas that validate
+> (Phase 2), and visitors and visits (everything except check-in, check-out and deny) in
+> Phase 3. The live OpenAPI document, generated from the same Zod schemas that validate
 > requests, is the authoritative reference: Swagger UI at `/api/docs`, JSON at
 > `/api/v1/openapi.json`. Everything else in the catalogue arrives in later phases.
 > The Phase 2 implementation notes at the end list the differences from this design.
@@ -129,7 +130,7 @@ Legend: **A** = ADMIN, **G** = GUARD (scoped to assigned properties), **R** = RE
 | Method | Path | Roles | Purpose |
 |---|---|---|---|
 | GET | `/visitors` | A G | Search by name, phone or plate. G sees visitors with visits at assigned properties. |
-| POST | `/visitors` | A G R | Create a person record. R uses it while pre-registering. |
+| POST | `/visitors` | A G | Create a person record. (Residents add guests inline in `POST /visits` instead.) |
 | GET / PATCH | `/visitors/:id` | A G | |
 | GET | `/visitors/:id/visits` | A G | Visit history (scoped) |
 
@@ -237,3 +238,14 @@ Same request again (double-tap, or a second guard):
 | Generic conflicts | Duplicate property code, unit label (per property) or checkpoint name (per property) → 409 `CONFLICT`. Duplicate email → 409 `EMAIL_TAKEN`. |
 | Extra codes | `PAYLOAD_TOO_LARGE` (413, body > 100 kB), `BUSINESS_RULE_VIOLATION` (422, e.g. unknown unit id in a body). |
 | Validation details | Body fields are reported bare (`email`). Query and params are prefixed (`query.pageSize`, `params.id`). |
+
+## 6. Phase 3 implementation notes
+
+| Topic | Decision |
+|---|---|
+| Visitors and visits moved earlier | The Phase 3 web pages needed them, so `GET/POST/PATCH /visitors`, `GET /visitors/:id/visits`, `GET /visits`, `GET /visits/active`, `POST /visits`, `GET/PATCH /visits/:id` and `POST /visits/:id/cancel` were built in Phase 3. Check-in, check-out, deny and passes stay in Phase 5. |
+| `POST /visits` body | Either `visitorId` (an existing person; admin/guard) or `visitor` (new person details), never both. Admin/guard must give `unitId` (a unit outside a guard's scope → 404) and may give `hostUserId` (must be an active resident of that unit, else 422). **Residents**: unit and host are forced to their own; `visitorId` is refused (422). All new visits are `PRE_REGISTERED`; walk-in "check in now" arrives with check-in in Phase 4/5. |
+| Arrival window | `expectedArrivalAt` must be between 1 hour ago and 90 days ahead (422 `BUSINESS_RULE_VIOLATION`). `expectedDepartureAt` must be after arrival (400). |
+| Edit and cancel | Conditional update `WHERE status = 'EXPECTED'`. Otherwise → **409 `INVALID_STATUS_TRANSITION`** (a new error code, reusable for incident status later). Cancelling also revokes any active pass in the same transaction. Two simultaneous cancels → exactly one 200 (tested). |
+| Visitor scope | A guard sees a visitor only if that person has a visit at one of the guard's properties. Search covers name, phone and the plate of any of their visits. |
+| `sg_session` cookie | Web login and refresh also set `sg_session=1; Path=/; HttpOnly; SameSite=Strict` (plus `Secure` in production), cleared on logout and on a failed cookie refresh. It holds no secret; the Next.js `proxy.ts` uses it only to redirect logged-out visitors before rendering. |

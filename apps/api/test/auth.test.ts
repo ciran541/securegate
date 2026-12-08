@@ -35,6 +35,24 @@ describe('POST /auth/login', () => {
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Strict/i);
     expect(cookie).toMatch(/Path=\/api\/v1\/auth/);
+
+    // The session marker for the web app's proxy.ts: visible to every path, contains no secret.
+    const marker = getSetCookie(res, 'sg_session');
+    expect(marker).toMatch(/^sg_session=1;/);
+    expect(marker).toMatch(/Path=\/;/);
+    expect(marker).toMatch(/HttpOnly/i);
+  });
+
+  it('web logout clears both cookies', async () => {
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'admin@securegate.test', password: TEST_PASSWORD, client: 'web' });
+    const res = await request(app)
+      .post('/api/v1/auth/logout')
+      .set('Authorization', `Bearer ${login.body.data.accessToken}`);
+    expect(res.status).toBe(204);
+    expect(getSetCookie(res, 'sg_refresh')).toMatch(/Expires=Thu, 01 Jan 1970/);
+    expect(getSetCookie(res, 'sg_session')).toMatch(/Expires=Thu, 01 Jan 1970/);
   });
 
   it('mobile client: returns the refresh token in the body and sets no cookie', async () => {

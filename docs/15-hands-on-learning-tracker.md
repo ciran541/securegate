@@ -9,7 +9,7 @@ does not run these for you unless you explicitly ask for help with a specific st
   then records the date. Claude never marks a task done on its own.
 - "Verify" is the evidence that proves completion. Being able to show it is the point.
 
-_Last updated: 2026-12-08 (Phase 2). Confirmed: T-01 to T-04._
+_Last updated: 2026-12-08 (Phase 3). Confirmed: T-01 to T-04, T-12._
 
 ---
 
@@ -50,12 +50,16 @@ _Last updated: 2026-12-08 (Phase 2). Confirmed: T-01 to T-04._
 
 | ID | Task | What you should learn | Verify | Status | Confirmed |
 |---|---|---|---|---|---|
-| T-12 | Scaffold the Next.js app with `create-next-app` | What the scaffold generates, and the App Router layout | `pnpm --filter @securegate/web dev` serves `http://localhost:3000` | ⬜ | |
-| T-13 | Prove that backend authorisation works without the UI: call an admin endpoint with a resident token | Why hiding UI is not security | `curl.exe` returns **403** | ⬜ | |
+| T-12 | Scaffold the Next.js app with `create-next-app`, then run it | What the scaffold generates, and the App Router layout ([02 §15](02-local-development.md#15-running-the-web-dashboard-phase-3)) | `pnpm dev:web` serves `http://localhost:3000`. You log in as admin, guard and resident and see different menus. | ✅ | 2026-12-08 |
+| T-13 | Prove that backend authorisation works without the UI: call an admin endpoint with a resident token | Why hiding UI is not security ([04 §12](04-rest-api-and-authentication.md#hands-on-t-13-prove-the-api-protects-itself-without-any-ui)) | `curl.exe` returns **403** for `/users` and **404** for another resident's visit | ⬜ | |
 | T-14 | Set up the Expo development environment and scaffold `apps/mobile` | Expo CLI, Metro, Expo Router, app config | `npx expo start` shows a QR code; `npx expo-doctor` passes | ⬜ | |
 | T-15 | Run the mobile app on your phone | The dev loop: Metro bundle → Expo Go, and fast refresh | The login screen renders on the phone, and an edit appears live | ⬜ | |
 | T-16 | Connect the mobile app to the local backend (LAN IP + firewall rule) | Why `localhost` fails on a phone; Windows Firewall profiles | The phone browser opens `http://<LAN-IP>:4000/api/v1/health/live`; the app logs in | ⬜ | |
 | T-17 | Scan a QR pass shown on the web app and walk through the denial scenarios | The QR → verify → check-in → gate flow end to end | Check-in succeeds once, the second scan shows "already checked in", and an expired pass is denied | ⬜ | |
+
+> **How T-12 was done (2026-12-08):** you ran `create-next-app` yourself. Claude wired it into
+> the monorepo. You then ran the API and the website side by side, fixed an `ECONNREFUSED`
+> (the API wasn't running), and logged in as admin, guard and resident.
 
 ## Phase 6–7: Testing & Docker
 

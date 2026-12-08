@@ -55,6 +55,14 @@ const MATRIX: Case[] = [
   { method: 'post', path: (w) => `/api/v1/properties/${w.propertyA.id}/checkpoints`, allowed: ['ADMIN'], body: {} },
   { method: 'get', path: (w) => `/api/v1/checkpoints/${w.checkpointA.id}`, allowed: ['ADMIN', 'GUARD'] },
   { method: 'patch', path: (w) => `/api/v1/checkpoints/${w.checkpointA.id}`, allowed: ['ADMIN'], body: {} },
+  { method: 'get', path: () => '/api/v1/visitors', allowed: ['ADMIN', 'GUARD'] },
+  { method: 'post', path: () => '/api/v1/visitors', allowed: ['ADMIN', 'GUARD'], body: {} },
+  { method: 'get', path: () => `/api/v1/visitors/${crypto.randomUUID()}`, allowed: ['ADMIN', 'GUARD'] },
+  { method: 'get', path: () => '/api/v1/visits', allowed: ALL },
+  { method: 'get', path: () => '/api/v1/visits/active', allowed: ['ADMIN', 'GUARD'] },
+  { method: 'post', path: () => '/api/v1/visits', allowed: ALL, body: {} },
+  { method: 'get', path: () => `/api/v1/visits/${crypto.randomUUID()}`, allowed: ALL },
+  { method: 'post', path: () => `/api/v1/visits/${crypto.randomUUID()}/cancel`, allowed: ALL, body: {} },
 ];
 
 describe.each(MATRIX)('$method $allowed', (c) => {

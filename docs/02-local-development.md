@@ -1,7 +1,7 @@
 # 02 — Local Development Environment
 
 > **Phase 1** installs and verifies the tools (§1–13). **Phase 2** adds §14, running the
-> database and the API. Phases 3 and 4 add the web and mobile sections.
+> database and the API. **Phase 3** adds §15, the web dashboard. Phase 4 adds the mobile app.
 
 ## Environment labels used in every guide
 
@@ -349,3 +349,98 @@ Docker database deliberately uses **5433**, so the two never collide.
 
 Deeper guides: [03 — Database & migrations](03-database-and-migrations.md) and
 [04 — REST API & authentication](04-rest-api-and-authentication.md).
+
+---
+
+## 15. Running the web dashboard (Phase 3)
+
+**Start here: what happens when Sarah opens the dashboard.** She types
+`http://localhost:3000/my-visits`. The Next.js server first runs
+[`src/proxy.ts`](../apps/web/src/proxy.ts). Her browser has no `sg_session` cookie yet, so
+she is sent to `/login`. She logs in, the API sets two cookies, and the app shows **My
+visits**, a list it loads from the API **through the same address**:
+`http://localhost:3000/api/v1/visits` is forwarded to `http://localhost:4000/api/v1/visits`.
+
+### Run it
+
+You need **two terminals**: the API and the website are separate programs.
+
+**[Windows PowerShell]** terminal 1 (database must be up: `pnpm db:up`)
+```powershell
+pnpm dev:api
+```
+**[Windows PowerShell]** terminal 2
+```powershell
+pnpm dev:web
+```
+**What you'll see:** `▲ Next.js 16.5.1 (Turbopack)` and `Local: http://localhost:3000`.
+Open <http://localhost:3000>. You'll land on the login page.
+
+Log in with any seeded account (password `SecureGate-dev-2026`, see
+[03 §5](03-database-and-migrations.md#5-seed-data)):
+
+| Log in as | You land on | You can |
+|---|---|---|
+| `admin@securegate.test` | Dashboard | Everything: users, properties/units/checkpoints, all visits and visitors |
+| `daniel.tan@securegate.test` (guard) | Dashboard | Read visits, visitors and properties of **HBT only**. No Users page. |
+| `sarah.lim@securegate.test` (resident) | My visits | See and cancel her own guests, and invite new ones |
+
+Production-style run: `pnpm --filter @securegate/web build`, then
+`pnpm --filter @securegate/web start`. The build prints every route. `○` = a static shell,
+`◐` = partially prerendered (the URL-dependent part streams in).
+
+### How the code is organised
+
+```text
+apps/web/src/
+├── proxy.ts                    runs on the server before every page: no sg_session cookie → /login
+├── app/
+│   ├── layout.tsx              <html>, fonts, <Providers> (TanStack Query + auth + toasts)
+│   ├── (auth)/login/           the login page        ← "(auth)" is a ROUTE GROUP: it groups files
+│   └── (app)/                  everything after login   without adding to the URL
+│       ├── layout.tsx          sidebar shell; ALWAYS renders the page ({children})
+│       ├── dashboard/  visits/  visitors/[id]/  properties/[id]/  users/
+│       └── my-visits/  my-visits/new/                (residents)
+├── components/
+│   ├── ui/                     shadcn/ui components (copied into the repo, edit freely)
+│   ├── auth/AuthProvider.tsx   who is logged in; login(), logout(), silent session restore
+│   └── common/ layout/ visits/ users/ properties/   app-specific building blocks
+└── lib/
+    ├── api/client.ts           THE only place that calls fetch(): tokens, refresh, errors
+    ├── api/queries.ts          one TanStack Query hook per endpoint (useVisits, useCreateUser…)
+    ├── nav.ts                  sidebar items per role
+    └── format.ts               dates, labels
+```
+
+- **All signed-in pages are client components** (`"use client"`) that fetch through
+  TanStack Query. If you know Next.js mostly from server components, this is deliberate: the
+  access token lives only in browser memory, so the Next.js *server* never has it and cannot
+  call the API on the user's behalf. Server rendering gives a fast shell; the data loads in
+  the browser.
+- **TanStack Query** = `useEffect` + `fetch` + `useState`, done properly. It handles caching,
+  loading and error states, retries, and refetching after a change. `useVisits({ status:
+  'EXPECTED' })` returns `{ data, isPending, isError, refetch }`. After a successful
+  "Cancel visit", the hook *invalidates* every `['visits', …]` query, and they refetch on
+  their own.
+- **Forms** use react-hook-form with the **same Zod schemas the API uses**, imported from
+  `@securegate/shared`. A rule like "phone must look like a phone" is written once.
+- **Next.js 16 specifics you'll notice:** `proxy.ts` replaces `middleware.ts`. Turbopack is
+  the default bundler. `next lint` is gone (we run `eslint .`). With **Cache Components** on,
+  hooks that read the URL (`usePathname`, `useParams`, `useSearchParams`) must sit inside
+  `<Suspense>`. The build fails with a clear message if they don't (we hit this once; see
+  `(app)/layout.tsx`). And a **layout must always render `{children}`**: put "loading" and
+  "not allowed" states *inside* the page (our `RoleGate` does this), never instead of it.
+  Otherwise `next dev` prints *"Could not validate that a segment in your UI has instant
+  navigation"* for every page. We hit this one too: the production build does **not** catch
+  it, only dev mode does.
+
+### Common errors
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Every page bounces to `/login` | API not running, so the session can't be restored | Start `pnpm dev:api` |
+| Login says *"The SecureGate API is not responding"*; the web terminal shows `Failed to proxy http://localhost:4000/... ECONNREFUSED` | The API isn't running. The website forwards `/api/*` to port 4000 and nobody answers there. | Start it in a second terminal: `pnpm dev:api`. Both terminals must stay open. |
+| `Port 3000 is in use` | Another dev server (any Next.js/React project) | Close it, or `pnpm --filter @securegate/web dev -- -p 3001` (then also add that origin to `CORS_ORIGINS`) |
+| Build error "Next.js encountered URL data … outside of `<Suspense>`" | A URL hook in a page outside the `(app)` Suspense boundary | Wrap that component in `<Suspense>` |
+| `Module not found: Can't resolve 'tslib'` | `node_modules` out of sync with the lockfile | `pnpm install` at the repo root |
+| Dev terminal: `Error: Route "/…": Could not validate that a segment in your UI has instant navigation` | A layout rendered something *instead of* `{children}` (e.g. a loading screen) | Always render `{children}`; show loading states inside the page. See the Next.js message `instant-unrendered-segment`. |

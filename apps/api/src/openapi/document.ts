@@ -10,6 +10,16 @@
 import { OpenAPIRegistry, OpenApiGeneratorV31 } from '@asteasolutions/zod-to-openapi';
 import {
   AuthTokensResponseSchema,
+  CancelVisitRequestSchema,
+  CreateVisitRequestSchema,
+  CreateVisitorRequestSchema,
+  ListActiveVisitsQuerySchema,
+  ListVisitorsQuerySchema,
+  ListVisitsQuerySchema,
+  UpdateVisitRequestSchema,
+  UpdateVisitorRequestSchema,
+  VisitSchema,
+  VisitorSchema,
   AuthUserSchema,
   ChangePasswordRequestSchema,
   CheckpointSchema,
@@ -112,6 +122,21 @@ export const ENDPOINTS: Endpoint[] = [
   { method: 'post', path: '/properties/{propertyId}/checkpoints', tag: 'Checkpoints', summary: 'Create a checkpoint', roles: ['ADMIN'], params: PropertyIdParamsSchema, body: CreateCheckpointRequestSchema, data: CheckpointSchema, status: 201 },
   { method: 'get', path: '/checkpoints/{id}', tag: 'Checkpoints', summary: 'Get a checkpoint (scoped)', roles: ['ADMIN', 'GUARD'], params: IdParamsSchema, data: CheckpointSchema },
   { method: 'patch', path: '/checkpoints/{id}', tag: 'Checkpoints', summary: 'Update a checkpoint', roles: ['ADMIN'], params: IdParamsSchema, body: UpdateCheckpointRequestSchema, data: CheckpointSchema },
+
+  // Visitors
+  { method: 'get', path: '/visitors', tag: 'Visitors', summary: 'Search visitors by name, phone or plate (guards: people with visits at their properties)', roles: ['ADMIN', 'GUARD'], query: ListVisitorsQuerySchema, data: VisitorSchema, paged: true },
+  { method: 'post', path: '/visitors', tag: 'Visitors', summary: 'Create a visitor record', roles: ['ADMIN', 'GUARD'], body: CreateVisitorRequestSchema, data: VisitorSchema, status: 201 },
+  { method: 'get', path: '/visitors/{id}', tag: 'Visitors', summary: 'Get a visitor (scoped)', roles: ['ADMIN', 'GUARD'], params: IdParamsSchema, data: VisitorSchema },
+  { method: 'patch', path: '/visitors/{id}', tag: 'Visitors', summary: 'Update a visitor (scoped)', roles: ['ADMIN', 'GUARD'], params: IdParamsSchema, body: UpdateVisitorRequestSchema, data: VisitorSchema },
+  { method: 'get', path: '/visitors/{id}/visits', tag: 'Visitors', summary: "A visitor's visit history (scoped)", roles: ['ADMIN', 'GUARD'], params: IdParamsSchema, query: ListVisitsQuerySchema, data: VisitSchema, paged: true },
+
+  // Visits
+  { method: 'get', path: '/visits', tag: 'Visits', summary: 'List visits (guards: their properties; residents: visits they host)', roles: ALL, query: ListVisitsQuerySchema, data: VisitSchema, paged: true },
+  { method: 'get', path: '/visits/active', tag: 'Visits', summary: 'Who is inside right now (CHECKED_IN)', roles: ['ADMIN', 'GUARD'], query: ListActiveVisitsQuerySchema, data: VisitSchema, paged: true },
+  { method: 'post', path: '/visits', tag: 'Visits', summary: 'Pre-register a visit (residents: own unit only, visitor details inline)', roles: ALL, body: CreateVisitRequestSchema, data: VisitSchema, status: 201 },
+  { method: 'get', path: '/visits/{id}', tag: 'Visits', summary: 'Get a visit (scoped)', roles: ALL, params: IdParamsSchema, data: VisitSchema },
+  { method: 'patch', path: '/visits/{id}', tag: 'Visits', summary: 'Edit a visit while it is EXPECTED (409 otherwise)', roles: ALL, params: IdParamsSchema, body: UpdateVisitRequestSchema, data: VisitSchema },
+  { method: 'post', path: '/visits/{id}/cancel', tag: 'Visits', summary: 'Cancel an EXPECTED visit (revokes its pass)', roles: ALL, params: IdParamsSchema, body: CancelVisitRequestSchema, data: VisitSchema },
 ];
 
 function errorResponse(description: string) {

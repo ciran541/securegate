@@ -23,6 +23,8 @@ import { healthRoutes } from './modules/health/health.routes.js';
 import { propertiesRoutes } from './modules/properties/properties.routes.js';
 import { unitsRoutes } from './modules/units/units.routes.js';
 import { usersRoutes } from './modules/users/users.routes.js';
+import { visitorsRoutes } from './modules/visitors/visitors.routes.js';
+import { visitsRoutes } from './modules/visits/visits.routes.js';
 import { buildOpenApiDocument } from './openapi/document.js';
 
 export interface AppOptions {
@@ -72,6 +74,8 @@ export function createApp(options: AppOptions = {}): Express {
   api.use(propertiesRoutes());
   api.use(unitsRoutes());
   api.use(checkpointsRoutes());
+  api.use(visitorsRoutes());
+  api.use(visitsRoutes());
 
   const openApiDocument = buildOpenApiDocument();
   api.get('/openapi.json', (_req, res) => {

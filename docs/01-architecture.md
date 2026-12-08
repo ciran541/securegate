@@ -404,20 +404,31 @@ Trade-off: rotating `PASS_SIGNING_SECRET` invalidates every issued pass. This is
 
 ## 9. Web application design (Phase 3)
 
-- **Next.js 16 App Router + TypeScript + Tailwind 4 + shadcn/ui.** shadcn/ui copies
-  components (built on Radix primitives) into the repo, so there is no runtime component
-  library to keep in sync. Radix gives good accessibility by default.
+- **Next.js 16.5 App Router + TypeScript + Tailwind 4 + shadcn/ui** (CLI 4.x, `radix` base,
+  `nova` preset). shadcn/ui copies components (built on Radix primitives) into the repo, so
+  there is no runtime component library to keep in sync. Radix gives good accessibility by
+  default. Forms use react-hook-form with the shared Zod schemas.
 - **Client-side data fetching with TanStack Query** for the authenticated app. The access token
   lives in memory, so React Server Components cannot send it to the API. Authenticated
   pages are client components inside a server-rendered shell. This trades some SSR benefit
   for a much simpler and safer auth model.
-- **Route protection is a UX convenience only.** A Next.js request interceptor redirects to
-  `/login` when no refresh cookie is present. Next 16 renamed `middleware.ts` to `proxy.ts`
-  *(verify in Phase 3)*. The real enforcement is the API.
+- **Route protection is a UX convenience only.** `src/proxy.ts` (Next 16 renamed
+  `middleware.ts` to `proxy.ts`; Node.js runtime only, **verified in Phase 3**) redirects to
+  `/login` when the `sg_session` marker cookie is missing. The refresh cookie itself can't be
+  used for this: its `Path=/api/v1/auth` means page requests never carry it. The real
+  enforcement is the API.
 - **Dev proxy:** `next.config` rewrites `/api/:path*` → `API_INTERNAL_URL`. The browser
   therefore sees one origin in development, matching production behind Nginx.
-- Route groups: `(auth)/login`, `(admin)/dashboard|visits|visitors|users|properties|gates|incidents|restrictions|audit-logs`,
-  `(resident)/my-visits|my-visits/new|passes/[id]`.
+- Route groups (as built): `(auth)/login` and one `(app)` group for every signed-in page
+  (`dashboard`, `visits`, `visitors/[id]`, `properties/[id]`, `users`, `my-visits`,
+  `my-visits/new`). Navigation and a `RoleGate` per page adapt to the role. One group replaced
+  the planned `(admin)`/`(resident)` split because the layout is identical. Gates, incidents,
+  restrictions, audit logs and `passes/[id]` arrive in Phase 5.
+- **Cache Components + Partial Prefetching** are on (create-next-app 16.5 defaults; standard in
+  the next major). Consequence: URL hooks (`usePathname`, `useParams`, `useSearchParams`) must
+  be inside `<Suspense>`. The `(app)` layout provides one boundary for all signed-in pages.
+  Layouts must always render `{children}` (Next's dev-mode instant-navigation validation), so
+  session and role states are shown by each page's `RoleGate`, not by the layout.
 - `output: 'standalone'` for a small Docker image (Phase 7).
 
 ## 10. Mobile application design (Phase 4)

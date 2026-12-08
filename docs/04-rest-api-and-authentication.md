@@ -1,8 +1,9 @@
 # 04 — REST API & Authentication
 
-> **Phase 2.** Covers running the API, how a request travels through the code, the response
-> and error format, login and tokens, roles and scope, validation, the built-in protections,
-> and hands-on task **T-11**. The full endpoint catalogue is in
+> **Phase 2**, extended in **Phase 3**. Covers running the API, how a request travels through
+> the code, the response and error format, login and tokens, roles and scope, validation, the
+> built-in protections, how the **web app** handles tokens (§12), and hands-on tasks **T-11**
+> and **T-13**. The full endpoint catalogue is in
 > [design/api-design.md](design/api-design.md). The live, always-accurate reference is the
 > Swagger UI at <http://localhost:4000/api/docs>.
 
@@ -121,7 +122,7 @@ hand. Express 5 forwards thrown errors **and rejected promises** to one central
 | 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `REFRESH_TOKEN_REUSED` |
 | 403 | `FORBIDDEN` (wrong role), `ORIGIN_NOT_ALLOWED` (cookie refresh from a foreign site) |
 | 404 | `NOT_FOUND`, which is **also** returned for records outside your scope |
-| 409 | `EMAIL_TAKEN`, `CONFLICT` (duplicate property code, unit label, checkpoint name) |
+| 409 | `EMAIL_TAKEN`, `CONFLICT` (duplicate property code, unit label, checkpoint name), `INVALID_STATUS_TRANSITION` (editing or cancelling a visit that is no longer `EXPECTED`) |
 | 413 | `PAYLOAD_TOO_LARGE` (body over 100 kB) |
 | 422 | `WRONG_PASSWORD`, `SELF_MODIFICATION_NOT_ALLOWED`, `BUSINESS_RULE_VIOLATION` |
 | 429 | `RATE_LIMITED` (with a `Retry-After` header) |
@@ -133,7 +134,7 @@ hand. Express 5 forwards thrown errors **and rejected promises** to one central
 
 | Client | Access token | Refresh token |
 |---|---|---|
-| `"client": "web"` | JSON body | **`Set-Cookie: sg_refresh=…; HttpOnly; SameSite=Strict; Path=/api/v1/auth`** (plus `Secure` in production) |
+| `"client": "web"` | JSON body | **`Set-Cookie: sg_refresh=…; HttpOnly; SameSite=Strict; Path=/api/v1/auth`** (plus `Secure` in production). Also `sg_session=1; Path=/`, a secret-free "probably logged in" marker for the web app's `proxy.ts` (§12). |
 | `"client": "mobile"` | JSON body | JSON body (the app stores it in Expo SecureStore) |
 
 The cookie flags each block a specific attack:
@@ -230,6 +231,11 @@ like a random UUID.
 | `POST /properties/:propertyId/units`, `PATCH /units/:id` | ✅ | 403 | 403 |
 | `GET /properties/:propertyId/checkpoints`, `GET /checkpoints/:id` | all | assigned only | 403 |
 | `POST …/checkpoints`, `PATCH /checkpoints/:id` | ✅ | 403 | 403 |
+| `GET /visitors…`, `POST/PATCH /visitors` *(Phase 3)* | all | people with visits at assigned properties | 403 |
+| `GET /visits`, `GET /visits/:id` *(Phase 3)* | all | assigned properties | **only visits they host** |
+| `GET /visits/active` *(Phase 3)* | all | assigned properties | 403 |
+| `POST /visits` *(Phase 3)* | any unit | units at assigned properties (404 otherwise) | **own unit only**, guest details inline |
+| `PATCH /visits/:id`, `POST /visits/:id/cancel` *(Phase 3)* | all | assigned properties | own visits; only while `EXPECTED` (else 409 `INVALID_STATUS_TRANSITION`) |
 
 Every cell of this table is checked by [test/rbac.test.ts](../apps/api/test/rbac.test.ts)
 and [test/scope.test.ts](../apps/api/test/scope.test.ts).
@@ -408,3 +414,72 @@ eight hours behind Malaysian time.
 5. Why can anyone read a JWT's payload, and why doesn't that matter?
 6. Why does change-password return 422 instead of 401 for a wrong current password?
 7. What would go wrong if `TRUST_PROXY_HOPS` were set to 5 on a server with one Nginx in front?
+
+---
+
+## 12. The web app's side of authentication (Phase 3)
+
+**Start here: Sarah presses F5 on "My visits".** A reload wipes all JavaScript memory,
+including her access token. Yet she stays logged in:
+
+```text
+1. Browser → Next.js server   GET /my-visits   (cookie sg_session=1 is sent: Path=/)
+2. proxy.ts                   "sg_session present" → let the page render  (absent → /login)
+3. Page loads in the browser  AuthProvider: no access token in memory → POST /api/v1/auth/refresh
+4. Next.js dev rewrite        forwards to http://localhost:4000/api/v1/auth/refresh
+                              (the HttpOnly sg_refresh cookie goes along: Path=/api/v1/auth)
+5. API                        rotates the refresh token → new access token in the JSON body
+6. AuthProvider               keeps the token in memory → "My visits" loads with Bearer <token>
+```
+
+| Piece | File | Job |
+|---|---|---|
+| Token store + `apiRequest()` | [apps/web/src/lib/api/client.ts](../apps/web/src/lib/api/client.ts) | Holds the access token **in a module variable** (never localStorage), adds `Authorization: Bearer`, and on `401 TOKEN_EXPIRED` refreshes **once** and retries |
+| Single-flight refresh | same file, `refreshSession()` | If five queries expire at once they share **one** refresh request. Five parallel refreshes with the same cookie would look like token theft to the API and end the session. Unit-tested in `client.test.ts`. |
+| AuthProvider | [components/auth/AuthProvider.tsx](../apps/web/src/components/auth/AuthProvider.tsx) | Restores the session on load, exposes `login()`/`logout()`, clears all cached data on logout |
+| `proxy.ts` | [apps/web/src/proxy.ts](../apps/web/src/proxy.ts) | Redirects to `/login` **before** rendering when `sg_session` is missing. UX only. |
+| `(app)/layout.tsx` + `RoleGate` | [app/(app)/layout.tsx](../apps/web/src/app/(app)/layout.tsx), [components/auth/RoleGate.tsx](../apps/web/src/components/auth/RoleGate.tsx) | The layout draws the sidebar shell and always renders the page. Each page's `RoleGate` shows "Restoring your session…" until step 5 finishes, then the page (or "No access" for the wrong role). |
+
+**Why a second cookie (`sg_session`)?** The real refresh cookie is scoped to
+`Path=/api/v1/auth`, so the browser *never* sends it with a page request like `/my-visits`, and
+`proxy.ts` can't see it. `sg_session=1` holds no secret, and the API never trusts it. Anyone can
+create it in their browser's dev tools, but then the refresh in step 3 fails and the app sends
+them to `/login` anyway. It only saves a flash of the loading screen for logged-out visitors.
+
+**Why does the web app call `/api/v1/...` on port 3000, not 4000?** Same origin. The browser
+sees one site, so `SameSite=Strict` cookies flow and no CORS is involved, exactly like
+production behind Nginx (Phase 8). In development, `next.config.ts` *rewrites* `/api/*` to the
+API. We verified that `Set-Cookie` headers and the `Origin` header pass through the rewrite
+unchanged.
+
+**Hiding is not protecting.** The sidebar hides "Users" from a guard, and the page shows "No
+access" if he types the URL. Neither is security. The API's `authorize('ADMIN')` is. T-13
+proves it.
+
+### Hands-on: T-13, prove the API protects itself without any UI
+
+With the API running (`pnpm dev:api`):
+
+**[Windows PowerShell]**
+```powershell
+$api = "http://localhost:4000/api/v1"
+$dir = "$HOME\sg-requests"; New-Item -ItemType Directory -Force $dir | Out-Null
+Set-Content "$dir\login-resident.json" '{"email":"sarah.lim@securegate.test","password":"SecureGate-dev-2026","client":"mobile"}' -Encoding ascii
+$sarah = curl.exe -s -X POST "$api/auth/login" -H "Content-Type: application/json" --data-binary "@$dir\login-resident.json" | ConvertFrom-Json
+$auth = "Authorization: Bearer $($sarah.data.accessToken)"
+
+curl.exe -s -i "$api/users" -H $auth                       # admin-only list
+curl.exe -s "$api/visits" -H $auth                         # only HER guests
+curl.exe -s "$api/properties" -H $auth                     # only HER building
+```
+**What you'll see:** `HTTP/1.1 403 Forbidden` with `"code":"FORBIDDEN"` for `/users`. Then
+`/visits` lists only visits Sarah hosts, and `/properties` shows only Harbourview Tower.
+
+Now try to cheat: take any visit id from `/visits` while logged in as **admin** in Swagger
+UI, pick one at **Northbridge Plaza**, and ask for it as Sarah:
+```powershell
+curl.exe -s "$api/visits/<that-id>" -H $auth
+```
+**You'll see:** `404 NOT_FOUND`. Sarah can't even learn that the visit exists.
+
+**Explain in your own words:** why does `/users` give 403 but someone else's visit gives 404?

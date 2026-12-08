@@ -53,7 +53,7 @@ Label every command in the docs with the environment it runs in:
 | Prisma / @prisma/client / @prisma/adapter-pg | 7.10.1 | npm `latest` tag for `prisma` is an 8.0 **RC**; do not use it |
 | React / React DOM | 19.3.0 exactly | Expo SDK 58 pins 19.3.0; one React version across the monorepo |
 | Expo SDK | 58 (react-native 0.88.1) | use `npx expo install` for Expo-managed packages, never plain `pnpm add` |
-| Next.js | 16.x | |
+| Next.js | 16.5.x | `proxy.ts` (not middleware), Turbopack, Cache Components on: URL hooks need `<Suspense>` |
 | Express | 5.x | |
 | Zod | 4.x | |
 | PostgreSQL | 18 (Docker image `postgres:18`) | 19 exists but is brand new; 18 is the conservative choice |
@@ -85,6 +85,9 @@ checking what it does.
 - **Responses:** success is `{ data, meta? }`; errors are
   `{ error: { code, message, details?, requestId } }`. Error codes are `UPPER_SNAKE_CASE`
   constants defined in `packages/shared`.
+- **Web app:** signed-in pages are client components using TanStack Query hooks from
+  `apps/web/src/lib/api/queries.ts`. Only `lib/api/client.ts` calls `fetch`. The access token
+  stays in memory; never put tokens in localStorage or Next.js server code.
 - **Status changes that must not race** (check-in, check-out, gate transitions) use a
   conditional update (`WHERE status = <expected>`) inside a transaction, backed by DB
   constraints. Never read-then-write without a guard.
@@ -129,6 +132,7 @@ checking what it does.
 pnpm install            # install all workspaces (+ builds packages/shared, generates Prisma client)
 pnpm db:up | db:down    # start / stop the dev database (docker-compose.dev.yml)
 pnpm dev:api            # build shared, run the API with tsx watch on :4000
+pnpm dev:web            # build shared, run Next.js on :3000 (rewrites /api/* to :4000)
 pnpm lint | typecheck | test | build   # run across all workspaces (API tests need the DB up)
 pnpm --filter @securegate/api <script> # one workspace: db:deploy, db:migrate, db:seed, db:studio…
 ```

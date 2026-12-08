@@ -38,7 +38,7 @@ Legend: 🤖 = Claude implements · 🧑 = you perform (learning task, guided by
 - 🧑 Start Postgres in Docker, create and apply a migration yourself, inspect rows with
   `psql`, and exercise the login/refresh/logout flow with `curl.exe`.
 
-## Phase 3: Next.js administration dashboard
+## Phase 3: Next.js administration dashboard ✅ (approved 2026-12-08)
 - 🤖 `create-next-app` scaffold (🧑 you run the scaffold command), Tailwind 4, shadcn/ui,
   TanStack Query, the auth context with in-memory token + silent refresh, the dev proxy
   rewrite, and route protection.
@@ -47,6 +47,8 @@ Legend: 🤖 = Claude implements · 🧑 = you perform (learning task, guided by
   resident "My visits" and pre-registration.
 - 🤖 Loading, empty, error and success states, and accessible forms.
 - 📄 Web section of 02 and auth notes in 04.
+- ➕ *Added during the phase:* the API's visitors and visits endpoints (list, create, edit,
+  cancel), needed by these pages, and the `sg_session` marker cookie for `proxy.ts`.
 - 🧑 Log in as each role and confirm that the API (not just the UI) blocks forbidden actions.
 
 ## Phase 4: React Native & Expo guard app

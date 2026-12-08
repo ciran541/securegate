@@ -13,9 +13,9 @@ buildings, offices and commercial properties.
 All gate and access-control hardware is **simulated in software**. All people in seed data
 are fictional.
 
-> **Status:** Phase 2 delivered: PostgreSQL schema and migrations, and the Express API with
-> authentication, roles and scope, users, properties, units and checkpoints, plus 155
-> automated tests. See [docs/implementation-plan.md](docs/implementation-plan.md).
+> **Status:** Phase 3 delivered: the Express API (auth, roles and scope, users, properties,
+> units, checkpoints, visitors, visits) on PostgreSQL, and the Next.js dashboard for admins,
+> guards and residents. 209 automated tests. See [docs/implementation-plan.md](docs/implementation-plan.md).
 
 ## Quick start (Windows PowerShell)
 
@@ -26,6 +26,7 @@ pnpm db:up                         # PostgreSQL 18 in Docker on 127.0.0.1:5433
 pnpm --filter @securegate/api db:deploy
 pnpm --filter @securegate/api db:seed
 pnpm dev:api                       # http://localhost:4000/api/docs
+pnpm dev:web                       # second terminal: http://localhost:3000
 ```
 
 ## Repository layout

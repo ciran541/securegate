@@ -27,6 +27,8 @@ export const ErrorCode = {
   GATE_ALREADY_OPEN: 'GATE_ALREADY_OPEN',
   GATE_BUSY: 'GATE_BUSY',
   GATE_IN_ERROR: 'GATE_IN_ERROR',
+  /** The record is not in the status this action needs (e.g. editing a visit that is no longer EXPECTED). */
+  INVALID_STATUS_TRANSITION: 'INVALID_STATUS_TRANSITION',
   // 413
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   // 422
